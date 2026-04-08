@@ -1,0 +1,31 @@
+# pmelt configuration file
+# CLI arguments always override these values.
+# Usage: pmelt melt --config pmelt.toml input.parquet output.csv
+
+# Path to the input wide-format Parquet file
+input = "data/wide.parquet"
+
+# Path to the output file (.csv or .parquet)
+output = "data/long.csv"
+
+# Columns to keep as identifier columns (not melted)
+# These remain as-is in the output.
+id_columns = ["device_id", "timestamp"]
+
+# Columns to melt into rows (leave empty to melt ALL non-id columns)
+feature_columns = []
+
+# Name of the column that will hold the feature/variable name
+var_name = "feature_name"
+
+# Name of the column that will hold the feature value
+value_name = "value"
+
+# Number of processing threads (1 = single-threaded streaming)
+threads = 1
+
+# If true, rows with null/missing values are skipped instead of causing an error
+skip_nulls = false
+
+# Output format: "csv" or "parquet" (auto-detected from file extension if not set)
+output_format = "csv"
