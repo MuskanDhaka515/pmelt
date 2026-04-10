@@ -1,237 +1,235 @@
-# pmelt — Wide-to-Long Parquet Transformer
+# pmelt
 
-A production-ready CLI tool written in **Rust** that converts wide-format Parquet datasets into long (tidy) format using **streaming row-group processing** — handles files of any size without memory blowups.
+**pmelt** is a high-performance **Rust CLI tool** that transforms **wide-format datasets** into **long (tidy) format**.
+
+It is designed for **data engineering pipelines**, analytics workflows, and machine learning preprocessing where structured, normalized data is easier to process and analyze.
 
 ---
 
-## Why This Exists
+## Problem Statement
 
-Many datasets arrive in **wide format** — one row per entity, with dozens or hundreds of feature columns:
+Many real-world datasets are stored in **wide format**, where each row contains several feature columns.
+
+Example:
 
 | device_id | timestamp           | temp | humidity | pressure |
-|-----------|---------------------|------|----------|----------|
-| D101      | 2026-03-25 10:00:00 | 24.5 | 60       | 1012     |
-| D102      | 2026-03-25 10:00:00 | 22.1 | 55       | 1009     |
+|----------|---------------------|------|----------|----------|
+| D001     | 2026-03-25 10:00:00 | 28.9 | 41       | 1018     |
 
-Most ML pipelines, analytics tools, and databases prefer **long format** — one row per entity+feature:
+This format is often difficult to use in:
+
+- ML pipelines
+- aggregation workflows
+- feature-level analysis
+- visualization tools
+
+So **pmelt** converts it into **long format**:
 
 | device_id | timestamp           | feature_name | value |
-|-----------|---------------------|--------------|-------|
-| D101      | 2026-03-25 10:00:00 | temp         | 24.5  |
-| D101      | 2026-03-25 10:00:00 | humidity     | 60    |
-| D101      | 2026-03-25 10:00:00 | pressure     | 1012  |
-| D102      | 2026-03-25 10:00:00 | temp         | 22.1  |
-| D102      | 2026-03-25 10:00:00 | humidity     | 55    |
-| D102      | 2026-03-25 10:00:00 | pressure     | 1009  |
-
-**Why not just use pandas?**
-- `pd.melt()` loads the entire file into memory — blows up on large files
-- pmelt uses **streaming row-group processing** — constant memory regardless of file size
-- Rust gives native performance: typically **5–10× faster** than Python equivalents
+|----------|---------------------|--------------|-------|
+| D001     | 2026-03-25 10:00:00 | temp         | 28.9  |
+| D001     | 2026-03-25 10:00:00 | humidity     | 41    |
+| D001     | 2026-03-25 10:00:00 | pressure     | 1018  |
 
 ---
 
-## Installation
+## Why This Matters in Data Engineering
 
-### Prerequisites
-- Rust toolchain: https://rustup.rs
+This tool is useful because long-format data is better for:
+
+- ETL pipelines
+- feature-level transformations
+- aggregation and grouping
+- tidy analytics workflows
+- scalable preprocessing for machine learning
+
+It also demonstrates practical **Rust-based data engineering thinking**, such as:
+
+- CLI design
+- streaming-friendly transformation
+- schema handling
+- logging and observability
+- validation and testing
+
+---
+
+## Features
+
+- Convert **wide → long** format
+- Supports **CSV and Parquet output**
+- **Auto-detects ID columns** when not provided
+- Supports `--dry-run` mode for schema preview
+- Custom output column names:
+  - `--var-name`
+  - `--value-name`
+- Supports custom CSV delimiter:
+  - comma
+  - semicolon
+  - tab
+- Handles **moderately large datasets**
+- Structured logging using `tracing`
+- End-of-run summary:
+  - rows read
+  - rows written
+  - errors found
+  - time taken
+- Config file support using **TOML**
+- Integration tests included
+- Benchmarking support included
+
+---
+
+## Project Structure
 
 ```bash
-# Clone the repo
-git clone https://github.com/yourname/pmelt
+pmelt/
+├── benches/
+├── screenshots/
+├── scripts/
+├── src/
+│   ├── cli.rs
+│   ├── config.rs
+│   ├── error.rs
+│   ├── lib.rs
+│   ├── main.rs
+│   ├── transform.rs
+│   └── io/
+├── tests/
+├── Cargo.toml
+├── Cargo.lock
+├── README.md
+└── pmelt.toml
+
+Installation
+
+Clone the repository:
+
+git clone https://github.com/MuskanDhaka515/pmelt.git
 cd pmelt
 
-# Build release binary
-cargo build --release
+Build the project:
 
-# Binary is at: ./target/release/pmelt
-# Optionally install globally:
-cargo install --path .
-```
+cargo build
 
----
+Or run directly:
 
-## Usage
+cargo run -- --help
+CLI Usage
+Show help
+.\target\debug\pmelt.exe --help
+Basic melt command
+cargo run -- melt wide.parquet final_output.csv --id device_id --id timestamp
+Dry run (preview transformation without writing output)
+.\target\debug\pmelt.exe melt wide.parquet preview.csv --dry-run
+Auto-detect ID columns
+cargo run -- melt wide_large.parquet large_output.csv --id device_id --id timestamp
+Custom delimiter (semicolon)
+cargo run -- melt wide.parquet semi_output.csv --id device_id --id timestamp --delimiter semicolon
+Custom delimiter (tab)
+cargo run -- melt wide.parquet tab_output.csv --id device_id --id timestamp --delimiter tab
+Example Input
 
-### Basic Usage
-```bash
-# Melt wide.parquet → long.csv (auto-detects output format from extension)
-pmelt melt --id device_id --id timestamp wide.parquet long.csv
-```
+Wide format input:
 
-### Output as Parquet
-```bash
-pmelt melt --id device_id --id timestamp wide.parquet long.parquet
-```
+device_id,timestamp,temp,humidity,pressure,co2,noise,light,voltage
+D001,2026-03-25 10:00:00,28.9,41,1018,681,43.5,142,234.73
+D002,2026-03-25 10:05:00,29.5,74,997,1004,53.2,30,221.87
+Example Output
 
-### Select specific feature columns
-```bash
-pmelt melt --id device_id --id timestamp \
-           --feature temp --feature pressure \
-           wide.parquet long.csv
-```
+Long format output:
 
-### Custom column names
-```bash
-pmelt melt --id device_id \
-           --var-name metric --value-name reading \
-           wide.parquet long.csv
-```
+device_id,timestamp,feature_name,value
+D001,2026-03-25 10:00:00,temp,28.9
+D001,2026-03-25 10:00:00,humidity,41
+D001,2026-03-25 10:00:00,pressure,1018
+D001,2026-03-25 10:00:00,co2,681
 
-### Dry run (preview schema without writing)
-```bash
-pmelt melt --id device_id --id timestamp --dry-run wide.parquet long.csv
-```
+Logging and Summary Output
 
-### Use a config file
-```bash
-pmelt melt --config pmelt.toml wide.parquet long.csv
-```
+The tool provides structured runtime logs and a final summary including:
 
-### Verbose logging
-```bash
-pmelt --verbose melt --id device_id wide.parquet long.csv
-```
+input file
+output file
+rows read
+rows written
+errors found
+time taken
 
-### Skip null/missing values instead of erroring
-```bash
-pmelt melt --id device_id --skip-nulls wide.parquet long.csv
-```
+This improves observability and makes the tool easier to debug and monitor.
 
-### Full help
-```bash
-pmelt --help
-pmelt melt --help
-```
+Configuration Support
 
----
+pmelt supports configuration through a TOML config file.
 
-## All Flags
+Example:
 
-| Flag | Short | Description | Default |
-|------|-------|-------------|---------|
-| `--id <COLUMN>` | `-i` | ID column (repeatable) | none |
-| `--feature <COLUMN>` | `-f` | Feature column to melt (repeatable, default: all non-ID) | all |
-| `--var-name <NAME>` | | Name of the output variable/feature column | `feature_name` |
-| `--value-name <NAME>` | | Name of the output value column | `value` |
-| `--config <FILE>` | `-c` | TOML config file | none |
-| `--dry-run` | | Preview schema transformation, no output written | off |
-| `--skip-nulls` | | Skip rows/values with nulls instead of erroring | off |
-| `--threads <N>` | `-t` | Number of threads | `1` |
-| `--format <FORMAT>` | | Output format: `csv` or `parquet` | auto-detect |
-| `--verbose` | `-v` | Enable debug logging | off |
-
----
-
-## Config File (TOML)
-
-CLI arguments always take precedence over config file values.
-
-```toml
-# pmelt.toml
-input = "data/wide.parquet"
-output = "data/long.csv"
+input = "wide.parquet"
+output = "output.csv"
 id_columns = ["device_id", "timestamp"]
-feature_columns = []          # empty = all non-id columns
-var_name = "feature_name"
-value_name = "value"
-threads = 1
+dry_run = false
 skip_nulls = false
-output_format = "csv"
-```
+threads = 1
+delimiter = "comma"
 
----
+CLI arguments override config values when both are provided.
 
-## Generating Test Data
+Testing
 
-A Python helper script is included to generate sample wide Parquet files:
+Run integration tests:
 
-```bash
-pip install pandas pyarrow
-
-# Generate 1000 rows, 5 feature columns
-python scripts/generate_test_data.py
-
-# Generate large file: 1 million rows, 10 features
-python scripts/generate_test_data.py --rows 1000000 --features 10 --out data/wide_large.parquet
-```
-
----
-
-## Running Tests
-
-```bash
-# Unit tests (embedded in each module)
 cargo test
 
-# Integration tests (creates real Parquet files)
-cargo test --test integration_tests
+Test coverage includes:
 
-# All tests with output
-cargo test -- --nocapture
-```
+missing input file
+unwritable output path
+null handling
+end-to-end CSV transformation
+custom output column names
+no-ID-column scenario
 
----
+Benchmarking
 
-## Benchmarks
+Benchmarking support is included to evaluate performance.
 
-```bash
-# Run criterion benchmarks (generates HTML report in target/criterion/)
+Run benchmarks:
+
 cargo bench
 
-# View report
-open target/criterion/report/index.html
-```
+This helps demonstrate performance awareness and efficiency considerations in Rust.
 
-Example results on a MacBook M2:
-| Rows | Features | Time |
-|------|----------|------|
-| 1,000 | 10 | ~0.8ms |
-| 10,000 | 50 | ~42ms |
-| 10,000 | 100 | ~85ms |
+Performance Notes
 
----
+This project is designed with efficiency in mind:
 
-## Architecture
+avoids unnecessary complexity
+supports row-group based processing
+handles larger files reliably
+demonstrates practical CLI-based data transformation in Rust
 
-```
-pmelt/
-├── src/
-│   ├── main.rs          # Entry point, orchestration, summary output
-│   ├── cli.rs           # All CLI argument definitions (clap derive)
-│   ├── config.rs        # TOML config + CLI override logic + validation
-│   ├── error.rs         # Custom error types (thiserror)
-│   ├── transform.rs     # Core melt logic: wide → long (Arrow RecordBatch)
-│   └── io/
-│       ├── reader.rs    # Streaming Parquet reader (row-group iteration)
-│       └── writer.rs    # CSV and Parquet output writers
-├── tests/
-│   └── integration_tests.rs   # End-to-end tests with real Parquet files
-├── benches/
-│   └── melt_bench.rs    # Criterion benchmarks
-├── scripts/
-│   └── generate_test_data.py  # Python helper to create test data
-└── pmelt.toml           # Example config file
-```
+Screenshots
+1. Help Command
 
-### Key Design Decisions
+2. Basic Melt Run
 
-**Streaming over loading**: Parquet files are read row-group by row-group (default 8192 rows/batch). This means memory usage stays constant at ~batch_size × columns regardless of total file size.
+3. Dry Run Preview
 
-**Arrow RecordBatch as the unit of work**: The melt transformation operates on `RecordBatch` objects — the native unit in Apache Arrow. This avoids any row-by-row overhead and keeps data columnar until the final write.
+4. Auto-Detect ID Columns
 
-**String values in output**: The `value` column is stored as `Utf8` (string) in the output to handle mixed-type feature columns cleanly. This mirrors how pandas `melt()` behaves when columns have different dtypes.
+5. Large File Execution
 
----
+Tech Stack
+Rust
+Clap (CLI parsing)
+Tracing (logging)
+Arrow / Parquet
+Criterion (benchmarking)
+TOML config support
 
-## Limitations
+Author
 
-- Input must be Parquet format (CSV input planned for future)
-- Value column is always `Utf8` in output (typed value columns planned)
-- Single-threaded streaming (multi-thread row-group parallel processing planned)
+Muskan Dhaka
+Master’s Student in Data Science
+Rowan University
 
----
-
-## License
-
-MIT
+GitHub: MuskanDhaka515
